@@ -48,6 +48,43 @@ export const load = () => {
   return fresh();
 };
 
+/** A clean slate, used on sign-out so the next person on this device starts fresh. */
+export const reset = () => {
+  const s = fresh();
+  save(s);
+  return s;
+};
+
+/** The part of the store that's saved to the account. */
+export const syncable = ({ weights, reactions, total, streak, daily }) => ({ weights, reactions, total, streak, daily });
+
+/**
+ * Combine what this browser learned (e.g. as a guest) with what the account has saved.
+ * The account wins on conflicts; nothing learned on either side is dropped.
+ */
+export const mergeState = (local, remote) => {
+  const t = today();
+  const pickStreak = (a, b) => {
+    if (!a?.last) return b || a;
+    if (!b?.last) return a;
+    if (a.last !== b.last) return a.last > b.last ? a : b;
+    return a.count >= b.count ? a : b;
+  };
+  const pickDaily = (a, b) => {
+    const aToday = a?.date === t;
+    const bToday = b?.date === t;
+    if (aToday && bToday) return (a.done?.length || 0) >= (b.done?.length || 0) ? a : b;
+    return bToday ? b : aToday ? a : b || a;
+  };
+  return {
+    weights: { ...local.weights, ...(remote.weights || {}) },
+    reactions: { ...local.reactions, ...(remote.reactions || {}) },
+    total: Math.max(local.total || 0, remote.total || 0),
+    streak: pickStreak(local.streak, remote.streak),
+    daily: pickDaily(local.daily, remote.daily),
+  };
+};
+
 export const save = (store) => {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(store));

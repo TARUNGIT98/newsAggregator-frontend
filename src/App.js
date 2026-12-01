@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage } from "./api";
 import * as T from "./taste";
+import useAuth from "./useAuth";
 import Header from "./components/Header";
 import Trending from "./components/Trending";
 import DailyFive from "./components/DailyFive";
 import Feed from "./components/Feed";
+import AuthPage from "./components/AuthPage";
 import { Interests, StreakWeek, TasteMeter } from "./components/Sidebar";
 
 const slim = ({ title, description, summary, url, urlToImage, source, publishedAt, relevance }) =>
@@ -17,7 +19,12 @@ const reactionToast = (v) => ({
   text: v === "up" ? "Alfred moved similar stories up your feed" : "Got it. Alfred will show fewer like that",
 });
 
+const splitInterests = (text) => (text ? text.split(",").map((s) => s.trim()).filter(Boolean) : []);
+
 function App() {
+  const auth = useAuth();
+  const { user } = auth;
+  const [authView, setAuthView] = useState(null); // null, or { mode, reason } while the login page shows
   const [store, setStore] = useState(T.load);
   const [tab, setTab] = useState("foryou");
   const [country, setCountry] = useState("us");
@@ -30,22 +37,66 @@ function App() {
   const [prevRanks, setPrevRanks] = useState(null);
   const [toast, setToast] = useState(null);
   const [saving, setSaving] = useState(false);
+  // True once the account's saved state has been merged in, so we don't overwrite it early
+  const [synced, setSynced] = useState(false);
   // Bumped after interests are saved, so the feed is fetched again with the new ranking
   const [rankVersion, setRankVersion] = useState(0);
+  const storeRef = useRef(store);
+  storeRef.current = store;
 
-  const { userId } = store;
-  const personalised = store.interests.length > 0;
+  const userKey = user?.id || null;
+  const personalised = Boolean(user) && store.interests.length > 0;
 
   useEffect(() => T.save(store), [store]);
 
   // Wake the backend as soon as the page opens.
   useEffect(() => {
     let live = true;
-    api.get("/api/health")
+    api.get("/api/health", { guest: true })
       .then(() => live && setServer("ready"))
       .catch(() => live && setServer("down"));
     return () => { live = false; };
   }, []);
+
+  // On sign-in: pull the account's interests and learned state, merge in what this browser
+  // learned as a guest, and save anything the account didn't have yet.
+  useEffect(() => {
+    setSynced(false);
+    if (!userKey) return undefined;
+    let live = true;
+    api.get("/api/preferences/me")
+      .then(async ({ data }) => {
+        if (!live) return;
+        let remote = null;
+        try {
+          remote = data.state ? JSON.parse(data.state) : null;
+        } catch {
+          remote = null;
+        }
+        const remoteInterests = splitInterests(data.interests);
+        const local = storeRef.current;
+        const interests = remoteInterests.length ? remoteInterests : local.interests;
+        setStore({ ...local, ...(remote ? T.mergeState(local, remote) : {}), interests });
+        setSynced(true);
+        if (!remoteInterests.length && local.interests.length) {
+          await api.put("/api/preferences/me", { interests: local.interests.join(", ") });
+        }
+        setRankVersion((v) => v + 1);
+      })
+      .catch((err) => live && setError(errorMessage(err)));
+    return () => { live = false; };
+  }, [userKey]);
+
+  // Keep the account up to date as the reader reacts (debounced).
+  useEffect(() => {
+    if (!userKey || !synced) return undefined;
+    const timer = setTimeout(() => {
+      api.put("/api/preferences/me", { state: JSON.stringify(T.syncable(store)) }).catch(() => {
+        // Retried with the next change; the browser copy is still saved
+      });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [store, userKey, synced]);
 
   useEffect(() => {
     let live = true;
@@ -55,9 +106,9 @@ function App() {
     setFocus(null);
     const params = { category: tab === "foryou" ? "general" : tab, country };
     // The ranked call returns only stories above the backend's relevance cut-off, so the
-    // plain call (served from the backend's cache) fills in the rest below them.
-    const requests = [api.get("/api/news", { params })];
-    if (personalised) requests.push(api.get("/api/news", { params: { ...params, userId } }));
+    // plain guest call (served from the backend's cache) fills in the rest below them.
+    const requests = [api.get("/api/news", { params, guest: true })];
+    if (personalised) requests.push(api.get("/api/news", { params: { ...params, ranked: true } }));
     Promise.all(requests)
       .then(([plain, ranked]) => {
         if (!live) return;
@@ -72,7 +123,7 @@ function App() {
       .catch((err) => live && setError(errorMessage(err)))
       .finally(() => live && setLoading(false));
     return () => { live = false; };
-  }, [tab, country, personalised, userId, rankVersion]);
+  }, [tab, country, personalised, rankVersion]);
 
   // Pick today's Daily 5 once, from the top of the For You feed.
   useEffect(() => {
@@ -126,13 +177,14 @@ function App() {
   };
 
   const changeInterests = async (list) => {
+    if (!user) {
+      setAuthView({ mode: "signup", reason: "Create a free account so Alfred can save your interests." });
+      return;
+    }
     setStore((s) => ({ ...s, interests: list }));
-    if (list.length === 0) return;
     setSaving(true);
     try {
-      await api.post(`/api/preferences/update/${encodeURIComponent(userId)}`, {
-        preferredCategories: list.join(", "),
-      });
+      await api.put("/api/preferences/me", { interests: list.join(", ") });
       setRankVersion((v) => v + 1);
     } catch (err) {
       setError(errorMessage(err));
@@ -141,13 +193,34 @@ function App() {
     }
   };
 
+  const signedIn = (fn) => async (...args) => {
+    await fn(...args);
+    setAuthView(null);
+    window.scrollTo(0, 0);
+  };
+
+  const signOut = () => {
+    auth.signOut();
+    setStore(T.reset()); // the next person on this device starts fresh
+    setRankVersion((v) => v + 1);
+  };
+
+  if (authView) {
+    return (
+      <AuthPage initialMode={authView.mode} reason={authView.reason}
+                onSignIn={signedIn(auth.signIn)} onSignUp={signedIn(auth.signUp)}
+                onBack={() => setAuthView(null)} />
+    );
+  }
+
   const known = T.knownPct(store);
   const streak = T.liveStreak(store.streak);
   const showMatch = personalised || store.total > 0;
 
   return (
     <div className="min-h-screen bg-white text-ink font-sans">
-      <Header query={query} onQuery={setQuery} country={country} onCountry={setCountry} streak={streak} known={known} />
+      <Header query={query} onQuery={setQuery} country={country} onCountry={setCountry} streak={streak} known={known}
+              user={user} checking={auth.checking} onSignIn={() => setAuthView({ mode: "signin" })} onSignOut={signOut} />
       <Trending topics={trending} focus={focus}
                 onFocus={(w) => { setFocus(w); if (w) document.getElementById("feed")?.scrollIntoView({ behavior: "smooth" }); }} />
 
@@ -158,6 +231,12 @@ function App() {
             Waking up Alfred. Free hosting naps when idle, so the first load can take up to a minute.
           </div>
         </div>
+      )}
+
+      {user && (
+        <p className="max-w-[1240px] mx-auto px-4 sm:px-6 pt-6 m-0 text-[15px] text-body">
+          Good to see you, <strong className="text-ink">{user.name}</strong>.
+        </p>
       )}
 
       <main className="max-w-[1240px] mx-auto px-4 sm:px-6 pt-8 pb-16 flex flex-wrap gap-7 items-start">
@@ -171,14 +250,16 @@ function App() {
 
         <aside aria-label="Your taste" className="flex-[1_1_290px] flex flex-col gap-5">
           <TasteMeter known={known} level={T.level(known)} tastes={T.topTastes(store.weights)} />
-          <Interests interests={store.interests} onChange={changeInterests} saving={saving} />
+          <Interests interests={store.interests} onChange={changeInterests} saving={saving}
+                     signedIn={Boolean(user)} onSignIn={() => setAuthView({ mode: "signup", reason: "Create a free account so Alfred can save your interests." })} />
           <StreakWeek dots={T.weekDots(store.streak)} streak={streak} doneToday={store.streak.last === T.today()} />
         </aside>
       </main>
 
       <footer className="border-t border-line">
         <p className="max-w-[1240px] mx-auto px-4 sm:px-6 py-6 m-0 text-sm text-muted">
-          Stories via NewsAPI, ranked by Alfred, your AI assistant, using sentence embeddings. Your reactions and streak stay in this browser.
+          Stories via NewsAPI, ranked by Alfred, your AI assistant, using sentence embeddings.{" "}
+          {user ? "Your interests, reactions and streak are saved to your account." : "As a guest, your reactions and streak stay in this browser."}
         </p>
       </footer>
     </div>

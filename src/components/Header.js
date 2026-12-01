@@ -10,7 +10,10 @@ export const REGIONS = [
   ["sg", "Singapore"],
 ];
 
-const Header = ({ query, onQuery, country, onCountry, streak, known }) => (
+const initials = (name = "") =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("") || "?";
+
+const Header = ({ query, onQuery, country, onCountry, streak, known, user, checking, onSignIn, onSignOut }) => (
   <header className="border-b border-line bg-white">
     <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center gap-4">
       <a href="/" className="flex items-center gap-2.5 text-ink no-underline">
@@ -42,6 +45,23 @@ const Header = ({ query, onQuery, country, onCountry, streak, known }) => (
               title="How well Alfred, your AI assistant, knows your taste">
           <Spark /> Alfred knows you {known}%
         </span>
+        {user ? (
+          <div className="flex items-center gap-2">
+            <span title={`Signed in as ${user.email}`}
+                  className="w-11 h-11 rounded-full bg-brand text-white flex items-center justify-center text-[15px] font-semibold">
+              {initials(user.name)}
+            </span>
+            <button type="button" onClick={onSignOut}
+                    className="h-11 px-3.5 rounded-xl border border-line bg-white text-sm font-semibold text-ink hover:border-brand">
+              Sign out
+            </button>
+          </div>
+        ) : (
+          <button type="button" onClick={onSignIn} disabled={checking}
+                  className="h-11 px-4 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand-deep disabled:opacity-60">
+            Sign in
+          </button>
+        )}
       </div>
     </div>
   </header>

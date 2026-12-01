@@ -39,7 +39,7 @@ export const TasteMeter = ({ known, level, tastes }) => (
   </section>
 );
 
-export const Interests = ({ interests, onChange, saving }) => {
+export const Interests = ({ interests, onChange, saving, signedIn, onSignIn }) => {
   const [draft, setDraft] = useState("");
   const add = (e) => {
     e.preventDefault();
@@ -67,6 +67,15 @@ export const Interests = ({ interests, onChange, saving }) => {
           ))}
         </div>
       )}
+      {!signedIn ? (
+        <div className="flex flex-col gap-2.5">
+          <p className="m-0 text-sm text-body">Sign in so Alfred can save your interests and rank every story for you.</p>
+          <button type="button" onClick={onSignIn}
+                  className="h-11 rounded-xl bg-brand text-white font-semibold hover:bg-brand-deep">
+            Sign in to add interests
+          </button>
+        </div>
+      ) : (
       <form onSubmit={add} className="flex gap-2">
         <label htmlFor="add-topic" className="sr-only">Add an interest</label>
         <input id="add-topic" type="text" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={40}
@@ -77,6 +86,7 @@ export const Interests = ({ interests, onChange, saving }) => {
           {saving ? "Saving…" : "Add"}
         </button>
       </form>
+      )}
     </section>
   );
 };
