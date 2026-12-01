@@ -39,8 +39,8 @@ const Header = ({ query, onQuery, country, onCountry, streak, known }) => (
           <Flame /> {streak}-day streak
         </span>
         <span className="hidden md:flex items-center gap-1.5 h-11 px-3.5 rounded-full bg-brand-soft text-brand-deep text-sm font-bold"
-              title="How well Curator knows your taste">
-          <Spark /> Knows you {known}%
+              title="How well Alfred, your AI assistant, knows your taste">
+          <Spark /> Alfred knows you {known}%
         </span>
       </div>
     </div>

@@ -14,7 +14,7 @@ const rankMap = (stories) => Object.fromEntries(stories.map((s, i) => [s.url, i]
 
 const reactionToast = (v) => ({
   id: Date.now(),
-  text: v === "up" ? "Similar stories moved up your feed" : "Showing fewer stories like that",
+  text: v === "up" ? "Alfred moved similar stories up your feed" : "Got it. Alfred will show fewer like that",
 });
 
 function App() {
@@ -155,7 +155,7 @@ function App() {
         <div className="bg-brand-soft text-brand-deep text-sm font-medium" role="status">
           <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-2.5">
             <span className="w-4 h-4 rounded-full border-2 border-brand border-t-transparent animate-spin" aria-hidden="true" />
-            Waking up the server. Free hosting naps when idle, so the first load can take up to a minute.
+            Waking up Alfred. Free hosting naps when idle, so the first load can take up to a minute.
           </div>
         </div>
       )}
@@ -178,7 +178,7 @@ function App() {
 
       <footer className="border-t border-line">
         <p className="max-w-[1240px] mx-auto px-4 sm:px-6 py-6 m-0 text-sm text-muted">
-          Stories via NewsAPI, ranked by sentence embeddings. Your reactions and streak stay in this browser.
+          Stories via NewsAPI, ranked by Alfred, your AI assistant, using sentence embeddings. Your reactions and streak stay in this browser.
         </p>
       </footer>
     </div>

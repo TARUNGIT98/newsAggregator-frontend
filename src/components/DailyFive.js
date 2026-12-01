@@ -22,8 +22,9 @@ const DailyFive = ({ items, done, onAct, streak, showMatch, loading }) => {
     <section aria-label="Daily 5" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1.5">
-          <p className="m-0 text-[13px] font-bold tracking-[0.08em] uppercase text-dash-text">Your Daily 5 · {weekday()}</p>
+          <p className="m-0 text-[13px] font-bold tracking-[0.08em] uppercase text-dash-text">Alfred’s Daily 5 · {weekday()}</p>
           <h1 className="m-0 font-display text-[34px] sm:text-[44px] leading-[1.05] font-bold">Five stories. Two minutes. Done.</h1>
+          <p className="m-0 text-[15px] text-muted">Picked for you by Alfred, your AI assistant.</p>
         </div>
         {total > 0 && (
           <p className="m-0 text-[15px] font-semibold text-body">{finished ? `All ${total} done` : `${done + 1} of ${total}`}</p>
@@ -88,7 +89,7 @@ const DailyFive = ({ items, done, onAct, streak, showMatch, loading }) => {
               {streak}-day streak. {streak > 1 ? "Nice." : "Off to a start."}
             </h2>
             <p className="m-0 text-base leading-relaxed text-[#D6E4DB]">
-              Your feed below has re-ranked from today’s picks. A fresh Daily 5 is waiting tomorrow.
+              Alfred has re-ranked your feed from today’s picks. A fresh Daily 5 is waiting tomorrow.
             </p>
             <a href="#feed" className="self-start mt-1.5 flex items-center min-h-[44px] px-5 rounded-xl bg-white text-ink font-semibold no-underline">
               Keep exploring

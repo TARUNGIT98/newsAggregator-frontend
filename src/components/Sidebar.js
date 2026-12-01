@@ -7,7 +7,7 @@ export const TasteMeter = ({ known, level, tastes }) => (
   <section className="rounded-3xl p-6 bg-white border border-line flex flex-col items-center gap-3.5 text-center">
     <h2 className="m-0 self-stretch text-left font-display text-xl font-bold">Taste meter</h2>
     <div className="relative w-[150px] h-[150px]">
-      <svg width="150" height="150" viewBox="0 0 120 120" role="img" aria-label={`Curator knows your taste ${known} percent`}>
+      <svg width="150" height="150" viewBox="0 0 120 120" role="img" aria-label={`Alfred knows your taste ${known} percent`}>
         <circle cx="60" cy="60" r="52" fill="none" stroke="#E9F1EC" strokeWidth="10" />
         <circle cx="60" cy="60" r="52" fill="none" stroke="#166534" strokeWidth="10" strokeLinecap="round"
                 strokeDasharray={`${((RING * known) / 100).toFixed(1)} ${RING.toFixed(1)}`} transform="rotate(-90 60 60)"
@@ -15,14 +15,14 @@ export const TasteMeter = ({ known, level, tastes }) => (
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="font-grotesk text-4xl font-bold text-ink">{known}%</span>
-        <span className="text-xs font-semibold text-muted">knows you</span>
+        <span className="text-xs font-semibold text-muted">Alfred knows you</span>
       </div>
     </div>
     <p className="m-0 text-base font-bold text-brand-deep">{level.name}</p>
     <p className="m-0 text-sm leading-normal text-muted">{level.next}</p>
     <div className="self-stretch flex flex-col gap-3 pt-2.5 border-t border-line text-left">
       {tastes.length === 0 ? (
-        <p className="m-0 text-sm text-muted">React to a few stories and the topics you like will show up here.</p>
+        <p className="m-0 text-sm text-muted">React to a few stories and Alfred will learn the topics you like.</p>
       ) : (
         tastes.map((t) => (
           <div key={t.word} className="flex flex-col gap-1.5">
@@ -52,7 +52,7 @@ export const Interests = ({ interests, onChange, saving }) => {
     <section className="rounded-3xl p-6 bg-white border border-line flex flex-col gap-3.5">
       <div className="flex flex-col gap-1">
         <h2 className="m-0 font-display text-xl font-bold">For you</h2>
-        <p className="m-0 text-sm leading-normal text-muted">The AI ranks every story against these.</p>
+        <p className="m-0 text-sm leading-normal text-muted">Alfred ranks every story against these.</p>
       </div>
       {interests.length > 0 && (
         <div className="flex flex-wrap gap-2">

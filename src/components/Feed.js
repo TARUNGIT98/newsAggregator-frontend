@@ -21,7 +21,7 @@ const Feed = ({ tab, onTab, stories, reactions, onReact, prevRanks, toast, showM
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-col gap-1">
         <h2 className="m-0 font-display text-3xl font-bold">Your feed, live</h2>
-        <p className="m-0 text-[15px] text-muted">Re-ranks the moment you react. Try a thumbs up.</p>
+        <p className="m-0 text-[15px] text-muted">Alfred re-ranks it the moment you react. Try a thumbs up.</p>
       </div>
       {toast && (
         <div key={toast.id} role="status" className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-ink text-white text-sm font-medium animate-rise">
