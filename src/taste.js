@@ -30,6 +30,7 @@ const newId = () =>
 
 const fresh = () => ({
   userId: newId(),
+  owner: null, // id of the account this browser's data belongs to; null while reading as a guest
   interests: [],
   weights: {},
   reactions: {},
@@ -55,14 +56,41 @@ export const reset = () => {
   return s;
 };
 
-/** The part of the store that's saved to the account. */
-export const syncable = ({ weights, reactions, total, streak, daily }) => ({ weights, reactions, total, streak, daily });
+// The backend refuses saved state over 200,000 characters; stay well under it.
+export const MAX_SYNC_CHARS = 150000;
+const MAX_REACTIONS = 600;
+const MAX_WEIGHTS = 400;
+
+/** Interests are saved as one comma-separated string of at most this many characters. */
+export const MAX_INTERESTS_CHARS = 255;
+export const joinInterests = (list) => list.join(", ");
+
+/** The strongest weights and the newest reactions. */
+const trim = (weights, reactions, maxWeights, maxReactions) => ({
+  weights: Object.fromEntries(
+    Object.entries(weights).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, maxWeights)
+  ),
+  reactions: Object.fromEntries(Object.entries(reactions).slice(-maxReactions)),
+});
+
+/** The part of the store that's saved to the account, trimmed so it always fits. */
+export const syncable = ({ weights, reactions, total, streak, daily }) => {
+  let maxW = MAX_WEIGHTS;
+  let maxR = MAX_REACTIONS;
+  for (;;) {
+    const state = { ...trim(weights, reactions, maxW, maxR), total, streak, daily };
+    if (JSON.stringify(state).length <= MAX_SYNC_CHARS || (maxW === 0 && maxR === 0)) return state;
+    maxW = Math.floor(maxW / 2);
+    maxR = Math.floor(maxR / 2);
+  }
+};
 
 /**
- * Combine what this browser learned (e.g. as a guest) with what the account has saved.
- * The account wins on conflicts; nothing learned on either side is dropped.
+ * Combine what this browser learned with what the account has saved; nothing is dropped.
+ * fromGuest: the browser's data was learned as a guest, so it's added on top of the account's.
+ * Otherwise it's an older copy of the same account, and the account wins on conflicts.
  */
-export const mergeState = (local, remote) => {
+export const mergeState = (local, remote, fromGuest = false) => {
   const t = today();
   const pickStreak = (a, b) => {
     if (!a?.last) return b || a;
@@ -76,10 +104,19 @@ export const mergeState = (local, remote) => {
     if (aToday && bToday) return (a.done?.length || 0) >= (b.done?.length || 0) ? a : b;
     return bToday ? b : aToday ? a : b || a;
   };
+  const remoteWeights = remote.weights || {};
+  let weights = { ...local.weights, ...remoteWeights };
+  if (fromGuest) {
+    weights = { ...remoteWeights };
+    Object.entries(local.weights || {}).forEach(([w, n]) => {
+      weights[w] = (weights[w] || 0) + n;
+      if (weights[w] === 0) delete weights[w];
+    });
+  }
   return {
-    weights: { ...local.weights, ...(remote.weights || {}) },
+    weights,
     reactions: { ...local.reactions, ...(remote.reactions || {}) },
-    total: Math.max(local.total || 0, remote.total || 0),
+    total: fromGuest ? (local.total || 0) + (remote.total || 0) : Math.max(local.total || 0, remote.total || 0),
     streak: pickStreak(local.streak, remote.streak),
     daily: pickDaily(local.daily, remote.daily),
   };

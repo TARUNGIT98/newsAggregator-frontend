@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Close } from "./Icons";
+import { joinInterests, MAX_INTERESTS_CHARS } from "../taste";
 
 const RING = 2 * Math.PI * 52;
 
@@ -39,15 +40,23 @@ export const TasteMeter = ({ known, level, tastes }) => (
   </section>
 );
 
-export const Interests = ({ interests, onChange, saving, signedIn, onSignIn }) => {
+export const Interests = ({ interests, onChange, saving, signedIn, onSignIn, error }) => {
   const [draft, setDraft] = useState("");
-  const add = (e) => {
+  const [tooLong, setTooLong] = useState(false);
+  const add = async (e) => {
     e.preventDefault();
-    const next = draft.trim();
+    // Commas would split one interest into several when saved
+    const next = draft.replace(/,/g, " ").replace(/\s+/g, " ").trim();
     if (!next || interests.some((i) => i.toLowerCase() === next.toLowerCase())) return;
-    onChange([...interests, next].slice(0, 12));
-    setDraft("");
+    const list = [...interests, next];
+    if (list.length > 12 || joinInterests(list).length > MAX_INTERESTS_CHARS) {
+      setTooLong(true);
+      return;
+    }
+    setTooLong(false);
+    if (await onChange(list)) setDraft("");
   };
+  const note = tooLong ? "That's as many interests as Alfred can hold. Remove one to add another." : error;
   return (
     <section className="rounded-3xl p-6 bg-white border border-line flex flex-col gap-3.5">
       <div className="flex flex-col gap-1">
@@ -59,7 +68,7 @@ export const Interests = ({ interests, onChange, saving, signedIn, onSignIn }) =
           {interests.map((i) => (
             <span key={i} className="flex items-center gap-1 pl-3.5 pr-1 py-1 rounded-full bg-[#F0FDF4] border border-[#BBF7D0] text-sm font-medium text-brand-deep">
               {i}
-              <button type="button" aria-label={`Remove ${i}`} onClick={() => onChange(interests.filter((x) => x !== i))}
+              <button type="button" aria-label={`Remove ${i}`} onClick={() => { setTooLong(false); onChange(interests.filter((x) => x !== i)); }}
                       className="w-8 h-8 rounded-full flex items-center justify-center text-brand hover:bg-brand-soft">
                 <Close size={14} />
               </button>
@@ -86,6 +95,9 @@ export const Interests = ({ interests, onChange, saving, signedIn, onSignIn }) =
           {saving ? "Saving…" : "Add"}
         </button>
       </form>
+      )}
+      {signedIn && note && (
+        <p role="alert" className="m-0 text-sm font-medium text-dash-deep">{note}</p>
       )}
     </section>
   );

@@ -39,6 +39,10 @@ function App() {
   const [saving, setSaving] = useState(false);
   // True once the account's saved state has been merged in, so we don't overwrite it early
   const [synced, setSynced] = useState(false);
+  // Account sync problems, shown apart from the news feed. Bumping syncTry retries the load.
+  const [syncError, setSyncError] = useState(null);
+  const [syncTry, setSyncTry] = useState(0);
+  const [interestsError, setInterestsError] = useState(null);
   // Bumped after interests are saved, so the feed is fetched again with the new ranking
   const [rankVersion, setRankVersion] = useState(0);
   const storeRef = useRef(store);
@@ -58,12 +62,17 @@ function App() {
     return () => { live = false; };
   }, []);
 
-  // On sign-in: pull the account's interests and learned state, merge in what this browser
-  // learned as a guest, and save anything the account didn't have yet.
+  // On sign-in: pull the account's interests and learned state and merge in this browser's.
+  // What was learned as a guest is added to the account; data left by a different account
+  // on this device is thrown away, never copied into this one.
   useEffect(() => {
     setSynced(false);
-    if (!userKey) return undefined;
+    if (!userKey) {
+      setSyncError(null);
+      return undefined;
+    }
     let live = true;
+    let retry;
     api.get("/api/preferences/me")
       .then(async ({ data }) => {
         if (!live) return;
@@ -73,30 +82,61 @@ function App() {
         } catch {
           remote = null;
         }
+        const current = storeRef.current;
+        const fromGuest = !current.owner;
+        const local = fromGuest || current.owner === userKey ? current : T.reset();
         const remoteInterests = splitInterests(data.interests);
-        const local = storeRef.current;
-        const interests = remoteInterests.length ? remoteInterests : local.interests;
-        setStore({ ...local, ...(remote ? T.mergeState(local, remote) : {}), interests });
+        const interests = remoteInterests.length ? remoteInterests : fromGuest ? local.interests : [];
+        setStore({ ...local, ...(remote ? T.mergeState(local, remote, fromGuest) : {}), interests, owner: userKey });
         setSynced(true);
-        if (!remoteInterests.length && local.interests.length) {
-          await api.put("/api/preferences/me", { interests: local.interests.join(", ") });
+        setSyncError(null);
+        if (!remoteInterests.length && interests.length) {
+          await api.put("/api/preferences/me", { interests: T.joinInterests(interests) }).catch(() => {});
         }
         setRankVersion((v) => v + 1);
       })
-      .catch((err) => live && setError(errorMessage(err)));
-    return () => { live = false; };
-  }, [userKey]);
-
-  // Keep the account up to date as the reader reacts (debounced).
-  useEffect(() => {
-    if (!userKey || !synced) return undefined;
-    const timer = setTimeout(() => {
-      api.put("/api/preferences/me", { state: JSON.stringify(T.syncable(store)) }).catch(() => {
-        // Retried with the next change; the browser copy is still saved
+      .catch((err) => {
+        if (!live || err.response?.status === 401) return; // 401 already signed the reader out
+        setSyncError("Couldn't load your saved progress from your account. Retrying shortly.");
+        retry = setTimeout(() => setSyncTry((n) => n + 1), 15000);
       });
+    return () => {
+      live = false;
+      clearTimeout(retry);
+    };
+  }, [userKey, syncTry]);
+
+  // Keep the account up to date as the reader reacts (debounced). A failed save is retried
+  // with the next change, and a short while later if nothing changes.
+  const [saveTry, setSaveTry] = useState(0);
+  useEffect(() => {
+    if (!userKey || !synced || store.owner !== userKey) return undefined;
+    let retry;
+    const timer = setTimeout(() => {
+      api.put("/api/preferences/me", { state: JSON.stringify(T.syncable(store)) })
+        .then(() => setSyncError(null))
+        .catch((err) => {
+          if (err.response?.status === 401) return;
+          setSyncError("Couldn't save your progress to your account. Alfred will keep trying.");
+          retry = setTimeout(() => setSaveTry((n) => n + 1), 30000);
+        });
     }, 1500);
-    return () => clearTimeout(timer);
-  }, [store, userKey, synced]);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(retry);
+    };
+  }, [store, userKey, synced, saveTry]);
+
+  // A rejected or expired login ends the session the same way signing out does, so the
+  // next person on this device never sees, or inherits, this account's data.
+  useEffect(() => {
+    const onSignedOut = () => {
+      setStore(T.reset());
+      setRankVersion((v) => v + 1);
+    };
+    window.addEventListener("curator:signed-out", onSignedOut);
+    return () => window.removeEventListener("curator:signed-out", onSignedOut);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -176,18 +216,24 @@ function App() {
     });
   };
 
+  /** Saves the new list; on failure the old one comes back. Resolves true when saved. */
   const changeInterests = async (list) => {
     if (!user) {
       setAuthView({ mode: "signup", reason: "Create a free account so Alfred can save your interests." });
-      return;
+      return false;
     }
+    const before = store.interests;
     setStore((s) => ({ ...s, interests: list }));
     setSaving(true);
+    setInterestsError(null);
     try {
-      await api.put("/api/preferences/me", { interests: list.join(", ") });
+      await api.put("/api/preferences/me", { interests: T.joinInterests(list) });
       setRankVersion((v) => v + 1);
+      return true;
     } catch (err) {
-      setError(errorMessage(err));
+      setStore((s) => ({ ...s, interests: before }));
+      setInterestsError(errorMessage(err));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -233,6 +279,12 @@ function App() {
         </div>
       )}
 
+      {user && syncError && (
+        <div className="bg-dash-soft text-dash-deep text-sm font-medium" role="status">
+          <p className="max-w-[1240px] mx-auto px-4 sm:px-6 py-2.5 m-0">{syncError}</p>
+        </div>
+      )}
+
       {user && (
         <p className="max-w-[1240px] mx-auto px-4 sm:px-6 pt-6 m-0 text-[15px] text-body">
           Good to see you, <strong className="text-ink">{user.name}</strong>.
@@ -250,7 +302,7 @@ function App() {
 
         <aside aria-label="Your taste" className="flex-[1_1_290px] flex flex-col gap-5">
           <TasteMeter known={known} level={T.level(known)} tastes={T.topTastes(store.weights)} />
-          <Interests interests={store.interests} onChange={changeInterests} saving={saving}
+          <Interests interests={store.interests} onChange={changeInterests} saving={saving} error={interestsError}
                      signedIn={Boolean(user)} onSignIn={() => setAuthView({ mode: "signup", reason: "Create a free account so Alfred can save your interests." })} />
           <StreakWeek dots={T.weekDots(store.streak)} streak={streak} doneToday={store.streak.last === T.today()} />
         </aside>
